@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy opencv-python-headless Pillow pytest PyYAML tqdm
+
+      - name: Run tests
+        run: pytest tests/ -v --tb=short
+
+      - name: Smoke test — model instantiation
+        run: |
+          python -c "
+          import torch, sys
+          sys.path.insert(0, '.')
+          from src import BEVNet
+          model = BEVNet(num_classes=3, fpn_channels=64, bev_channels=64, pretrained_backbone=False)
+          B = 1
+          img = [torch.randn(B, 3, 224, 224)]
+          K = torch.eye(3).unsqueeze(0).unsqueeze(0).float()
+          K[:,:,0,0]=500; K[:,:,1,1]=500; K[:,:,0,2]=112; K[:,:,1,2]=112
+          E = torch.eye(4).unsqueeze(0).unsqueeze(0).float()
+          preds = model(img, K, E)
+          print(f'BEVNet OK — params: {model.num_params()/1e6:.1f}M | heatmap: {list(preds[\"heatmap\"].shape)}')
+          "
